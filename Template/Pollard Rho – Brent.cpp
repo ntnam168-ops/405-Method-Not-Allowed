@@ -1,5 +1,5 @@
 ll f(ll x, ll c, ll mod) {
-    return ((u128)x * x + c) % mod;
+    return ((i128)x * x + c) % mod;
 }
 
 ll PollardRho(ll n) {
@@ -30,7 +30,7 @@ ll PollardRho(ll n) {
                 for (ll i = 0; i < lim; ++i) {
                     y = f(y, c, n);
                     ll diff = (x > y ? x - y : y - x);
-                    q = (u128)q * diff % n;
+                    q = (i128)q * diff % n;
                 }
                 g = gcd(q, n);
                 k += lim;
