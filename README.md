@@ -5,5 +5,5 @@
 ## Members
 
 - [Nam 🗿](https://codeforces.com/profile/H_Nil)
-- [Member 2](https://codeforces.com/profile/seasdog)
-- [Member 3](https://codeforces.com/profile/Cuon_dy)
+- [Hoàng Bìn Min](https://codeforces.com/profile/seasdog)
+- [Cương :)))](https://codeforces.com/profile/Cuon_dy)
