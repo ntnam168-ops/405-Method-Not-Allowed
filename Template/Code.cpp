@@ -5,8 +5,7 @@
 using namespace std;
 using ll = long long;
 using ull = unsigned long long;
-using u128 = __uint128_t; 
-
+using i128 = __int128;
 
 template <class X, class Y>
     bool maximize(X &x, Y y) {
