@@ -1,8 +1,8 @@
 ll binpow(ll a, ll k, ll n) {
 	ll res = 1;
-	for (; k; k >>= 1, a = (u128)a * a % n) {
+	for (; k; k >>= 1, a = (i128)a * a % n) {
 		if (k & 1) {
-			res = (u128)res * a % n;
+			res = (i128)res * a % n;
 		}
 	}
 	return res;
@@ -33,7 +33,7 @@ bool RabinMiller(ll n) {
         }
         bool ok = false;
         for (int j = 1; j < k; ++j) {
-            x = (u128)x * x % n;
+            x = (i128)x * x % n;
             if (x == n - 1) {
                 ok = true;
                 break;
