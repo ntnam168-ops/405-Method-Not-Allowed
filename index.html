@@ -61,6 +61,19 @@ td:first-child{border-left:4px solid var(--c)}
 #profile .av{width:120px;height:120px;border-width:4px!important}
 #profile h2{margin:0;font-size:30px}
 #profile>div{flex:1}
+#detailBtn{margin-left:8px;padding:2px 12px;border-radius:14px;font-size:13px}
+.panel.wide{width:min(660px,100%)}
+.head small{display:block;color:var(--mut);font-size:13px;font-weight:400}
+.dt{min-width:0;font-variant-numeric:tabular-nums}
+.dt th{font-size:12px;color:var(--mut);font-weight:600}
+.dt td,:root[data-fill] .dt td{background:none;padding:9px 8px;vertical-align:middle}
+.dt tbody tr:hover{background:color-mix(in srgb,var(--c) 14%,transparent)}
+.dt .r{display:inline-block;min-width:52px;text-align:center;font-weight:700}
+.dt small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.dt .num{text-align:right}
+.dt .bar{height:6px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}
+.dt .bar i{display:block;height:100%;margin-left:auto;background:var(--c);border-radius:3px}
+.dt tfoot td{border:0;border-top:2px solid var(--fg);font-weight:700;font-size:16px}
 </style>
 </head>
 <body>
@@ -135,19 +148,23 @@ function merge(acs){
   return [...map.values()];
 }
 
-async function update(){
+async function update(keep=true){
   if(busy)return;
-  const hs=[0,1,2].map(i=>$('h'+i).value.trim()).filter(Boolean);
-  if(!hs.length){$('status').textContent='Nhập ít nhất 1 handle rồi bấm Update.';return}
+  if(!$('h0').value.trim()){$('status').textContent='Nhập handle của bạn vào ô đầu tiên rồi bấm Update.';return}
+  // bỏ ô trống và handle trùng (không phân biệt hoa thường)
+  const seen=new Set(),hs=[0,1,2].map(i=>$('h'+i).value.trim()).filter(h=>h&&!seen.has(h.toLowerCase())&&seen.add(h.toLowerCase()));
+  [0,1,2].forEach(i=>$('h'+i).value=hs[i]||'');
   busy=true;$('status').textContent='Đang tải…';
   try{
     const users=await api('user.info',{handles:hs.join(';')});
     const acs=[];
     for(const h of hs){$('status').textContent='Đang tải '+h+'…';acs.push(await sync(h))}
     if(!Object.keys(contests).length)for(const c of await api('contest.list',{gym:false}))contests[c.id]=c.name;
-    team=users.map(u=>({h:u.handle,img:u.avatar,rating:u.rating||0}));
+    team=users.map(u=>({h:u.handle,img:u.titlePhoto||u.avatar,rating:u.rating||0}));
     probs=merge(acs);
-    save('team',hs);
+    if(need>team.length)need=0;
+    // mở link của người khác thì không ghi đè team đã lưu
+    if(keep||!load('team',[]).length)save('team',hs);
     history.replaceState(null,'','?team='+hs.map(encodeURIComponent).join(',')+location.hash);
     $('status').textContent='Cập nhật lúc '+new Date().toLocaleTimeString('vi');
     $('h0').dispatchEvent(new Event('avatars',{bubbles:true}));
@@ -163,10 +180,29 @@ const nameColor=r=>!r?'inherit':r<1200?'#808080':r<1400?'#008000':r<1600?'#03a89
 const name=u=>`<span style="color:${nameColor(u.rating)}">${u.rating>=3000?`<span style="color:var(--fg)">${esc(u.h[0])}</span>${esc(u.h.slice(1))}`:esc(u.h)}</span>`;
 const medal=k=>`<span style="font-size:34px" role="img" aria-label="Huy chương ${['vàng','bạc','đồng'][k]}">${['🥇','🥈','🥉'][k]}</span>`;
 
+const WEIGHT=[1,.7,.5];
+const base=r=>(r/800)**3*10;
+const points=p=>base(p.r)*WEIGHT[p.who.size-1];
+const num=v=>v.toLocaleString('vi',{maximumFractionDigits:1});
+
+function showDetail(){
+  const u=team[view],mine=pool(),total=standings().find(x=>x.i===view).score;
+  const rows=R.map(r=>{
+    const ps=mine.filter(p=>p.r===r);
+    return {r,n:ps.length,by:[1,2,3].map(k=>ps.filter(p=>p.who.size===k).length),s:ps.reduce((a,p)=>a+points(p),0)};
+  }).filter(x=>x.n);
+  const max=Math.max(1,...rows.map(x=>x.s)),unrated=mine.filter(p=>!p.r).length;
+  $('rank').innerHTML=`<div class="box panel wide" role="dialog" aria-modal="true" aria-label="Chi tiết điểm"><div class="head"><b>Chi tiết điểm<small>${esc(u.h)} · điểm mỗi bài = (rating / 800)³ × 10 × hệ số</small></b><button type="button" data-close aria-label="Đóng">✕</button></div>
+<table class="dt"><thead><tr><th>Rating</th><th>Số bài</th><th class="num">Số điểm</th></tr></thead><tbody>${rows.map(x=>`<tr style="--c:${color(x.r)}"><td><span class="r"${x.r>=3000?' style="color:#fff"':''}>${x.r}</span><small>${num(base(x.r))} điểm/bài</small></td><td><b>${x.n}</b><small>${x.by.map((n,k)=>n?`${n} × ${WEIGHT[k]*100}%`:'').filter(Boolean).join(' · ')}</small></td><td class="num" style="width:40%"><b>${num(x.s)}</b><div class="bar"><i style="width:${x.s/max*100}%"></i></div></td></tr>`).join('')||'<tr><td colspan="3">Chưa có bài nào có rating.</td></tr>'}</tbody>
+<tfoot><tr><td>Tổng</td><td>${mine.length-unrated}</td><td class="num">${total.toLocaleString('vi')}</td></tr></tfoot></table>
+<p style="color:var(--mut);font-size:12px;margin:8px 0 0">Hệ số theo số người trong team đã AC bài: 1 người 100%, 2 người 70%, 3 người 50%. Tổng được làm tròn.${unrated?` Không tính ${unrated} bài chưa có rating (0 điểm).`:''}</p></div>`;
+  $('rank').hidden=false;
+}
+
 function standings(){
   return team.map((u,i)=>{
     const mine=probs.filter(p=>p.who.has(i));
-    const score=Math.round(mine.reduce((s,p)=>s+(p.r/800)**3*10*[1,.7,.5][p.who.size-1],0));
+    const score=Math.round(mine.reduce((s,p)=>s+points(p),0));
     return {u,i,score,total:mine.length,max:Math.max(0,...mine.map(p=>p.r))};
   }).sort((a,b)=>b.score-a.score);
 }
@@ -183,8 +219,9 @@ function route(){
   $('team').hidden=view>=0;$('profile').hidden=view<0;$('rank').hidden=true;
   if(view>=0){
     const all=standings(),k=all.findIndex(x=>x.i===view),x=all[k];
-    $('profile').innerHTML=`${avatar(x.u,view)}<div><h2>${name(x.u)}</h2>${medal(k)}<br>${x.score.toLocaleString('vi')} điểm · ${x.total} bài AC · khó nhất ${x.max||'?'}</div><button type="button" id="back">← Trang team</button>`;
+    $('profile').innerHTML=`${avatar(x.u,view)}<div><h2>${name(x.u)}</h2>${medal(k)}<br>${x.score.toLocaleString('vi')} điểm · ${x.total} bài AC · khó nhất ${x.max||'?'} <button type="button" id="detailBtn">Chi tiết</button></div><button type="button" id="back">← Trang team</button>`;
   }
+  $('hide').parentElement.hidden=view===0;
   page=0;chart();render();
 }
 
@@ -201,7 +238,7 @@ function chart(){
 
 function render(){
   const q=$('q').value.toLowerCase(),all=lo===800&&hi===3500;
-  const base=pool().filter(p=>(all||p.r>=lo&&p.r<=hi)&&!($('hide').checked&&p.who.has(0))&&(p.c+p.x+' '+p.n+' '+(contests[p.c]||'')).toLowerCase().includes(q));
+  const base=pool().filter(p=>(all||p.r>=lo&&p.r<=hi)&&!($('hide').checked&&view!==0&&p.who.has(0))&&(p.c+p.x+' '+p.n+' '+(contests[p.c]||'')).toLowerCase().includes(q));
   $('chips').innerHTML=[0,1,2,3].slice(0,team.length+1).map(k=>`<button data-n="${k}" class="${k===need?'on':''}">${k?k+'/'+team.length+' người':'Tất cả'} <b>${base.filter(p=>!k||p.who.size===k).length}</b></button> `).join('');
   const rows=base.filter(p=>!need||p.who.size===need).sort((a,b)=>(asc?a.r-b.r:b.r-a.r)||a.c-b.c||a.x.localeCompare(b.x));
   const size=+$('size').value,pages=Math.max(1,Math.ceil(rows.length/size));
@@ -217,7 +254,7 @@ const query=new URLSearchParams(location.search).get('team');
 const init=query?query.split(','):load('team',[]);
 $('team').innerHTML=[0,1,2].map(i=>`<span class="av" id="a${i}" style="background:${COL[i]}">${i+1}</span><input id="h${i}" placeholder="${i?'Handle đồng đội '+i:'Handle của bạn'}">`).join('')+'<button>Update</button><button type="button" id="rankBtn" style="margin-left:auto">🏆 Ranking</button>';
 init.slice(0,3).forEach((h,i)=>$('h'+i).value=h);
-$('team').addEventListener('avatars',()=>team.forEach((u,i)=>{const el=$('a'+i);el.style.background='none';el.innerHTML=avatar(u,i)}));
+$('team').addEventListener('avatars',()=>[0,1,2].forEach(i=>{const el=$('a'+i),u=team[i];el.style.background=u?'none':COL[i];el.innerHTML=u?avatar(u,i):i+1}));
 $('team').onsubmit=e=>{e.preventDefault();update()};
 for(const id of ['lo','hi'])$(id).innerHTML=R.map(r=>`<option>${r}</option>`).join('');
 $('hi').value=3500;
@@ -232,11 +269,11 @@ $('prev').onclick=()=>{page=Math.max(0,page-1);render()};
 $('next').onclick=()=>{page++;render()};
 $('rankBtn').onclick=showRank;
 $('rank').onclick=e=>{
-  if(e.target===$('rank'))$('rank').hidden=true;
+  if(e.target===$('rank')||e.target.closest('[data-close]'))$('rank').hidden=true;
   else if(e.target.closest('#info'))$('formula').hidden=!$('formula').hidden;
   else{const b=e.target.closest('[data-h]');if(b){$('rank').hidden=true;location.hash='u-'+b.dataset.h;scrollTo(0,0)}}
 };
-$('profile').onclick=e=>{if(e.target.closest('#back'))location.hash=''};
+$('profile').onclick=e=>{if(e.target.closest('#back'))location.hash='';else if(e.target.closest('#detailBtn'))showDetail()};
 onhashchange=route;
 $('gear').onclick=()=>$('settings').hidden=!$('settings').hidden;
 const dark=matchMedia('(prefers-color-scheme: dark)');
@@ -249,7 +286,7 @@ $('fill').onchange=()=>{save('fill',$('fill').value);fill()};
 $('size').onchange=()=>{save('size',$('size').value);page=0;render()};
 dark.onchange=theme;
 theme();chart();render();
-if(init.length)update();
+if(init.length)update(!query);
 </script>
 </body>
 </html>
