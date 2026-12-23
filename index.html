@@ -288,5 +288,150 @@ dark.onchange=theme;
 theme();chart();render();
 if(init.length)update(!query);
 </script>
+<!-- ===== HIỆU ỨNG (xoá khối này là trở về bản gốc) ===== -->
+<style id="fx-css">
+@keyframes fx-up{from{opacity:0;transform:translateY(22px) scale(.98)}}
+@keyframes fx-l{from{opacity:0;transform:translateX(-70px)}}
+@keyframes fx-r{from{opacity:0;transform:translateX(70px)}}
+@keyframes fx-pop{0%{opacity:0;transform:scale(.6)}65%{opacity:1;transform:scale(1.07)}100%{transform:none}}
+@keyframes fx-flip{from{opacity:0;transform:perspective(900px) rotateX(-35deg) translateY(30px) scale(.9)}}
+@keyframes fx-fade{from{opacity:0}}
+@keyframes fx-out{to{opacity:0}}
+@keyframes fx-sink{to{transform:translateY(30px) scale(.9)}}
+@keyframes fx-grow{from{transform:scaleY(0)}}
+@keyframes fx-fill{from{transform:scaleX(0)}}
+@keyframes fx-medal{0%,100%{rotate:0deg}20%{rotate:-18deg;scale:1.25}45%{rotate:14deg}70%{rotate:-7deg}}
+@keyframes fx-load{0%{translate:-100% 0}100%{translate:340% 0}}
+.fx-up{animation:fx-up .5s cubic-bezier(.2,.8,.2,1) backwards}
+.fx-l{animation:fx-l .45s cubic-bezier(.2,.8,.2,1) backwards}
+.fx-r{animation:fx-r .45s cubic-bezier(.2,.8,.2,1) backwards}
+.fx-pop{animation:fx-pop .4s ease backwards}
+button,a,input,select,.av,.r,#chart .col i,tbody tr{transition:translate .2s,scale .15s,box-shadow .2s,filter .2s,border-color .2s}
+button:hover{translate:0 -2px;box-shadow:0 5px 14px color-mix(in srgb,var(--blue) 30%,transparent);border-color:var(--blue)}
+button:active{scale:.92;translate:0 0;box-shadow:none}
+input:focus,select:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 25%,transparent);border-color:var(--blue)}
+#list tr:hover{filter:brightness(1.06) saturate(1.3);translate:4px 0}
+#list a{display:inline-block}
+#list a:hover{translate:3px 0}
+.av:not(.no):hover{scale:1.25;translate:0 -3px}
+.r{display:inline-block}
+tr:hover .r{scale:1.15}
+#chart .col:hover{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+#chart .col:hover i{filter:brightness(1.2) drop-shadow(0 0 7px var(--blue))}
+#chart .col i{transform-origin:bottom}
+#chart.fx-grow i{animation:fx-grow .7s cubic-bezier(.3,1.5,.5,1) backwards}
+.modal{animation:fx-fade .25s;backdrop-filter:blur(4px)}
+.modal .panel{animation:fx-flip .45s cubic-bezier(.2,.9,.3,1.2)}
+.modal.fx-ghost{pointer-events:none;animation:fx-out .25s forwards}
+.modal.fx-ghost .panel{animation:fx-sink .25s forwards}
+.rk{animation:fx-r .45s backwards}
+.rk:nth-of-type(2){animation-delay:.1s}.rk:nth-of-type(3){animation-delay:.2s}
+.rk:hover{scale:1.03}
+.rk:hover>span[role=img],#profile span[role=img]{display:inline-block;animation:fx-medal .9s}
+.dt tbody tr{animation:fx-up .4s backwards}
+.dt .bar i{transform-origin:right;animation:fx-fill .9s .2s cubic-bezier(.2,.8,.2,1) backwards}
+#settings,#formula{animation:fx-pop .3s;transform-origin:top}
+#profile:not([hidden]) .av{animation:fx-pop .6s .1s backwards}
+.fx-theme,.fx-theme *{transition:background-color .45s,color .45s,border-color .45s!important}
+.fx-ripple{position:fixed;overflow:hidden;pointer-events:none;z-index:20}
+.fx-ripple i,.fx-dot{position:absolute;border-radius:50%}
+.fx-ripple i{background:var(--blue);opacity:.35}
+.fx-dot{position:fixed;pointer-events:none;z-index:30;width:8px;height:8px}
+#fx-scroll{position:fixed;top:0;left:0;height:3px;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#03a89e,#3b5bff,#a0a,#ff8c00);z-index:40}
+#fx-load{position:fixed;top:3px;left:0;height:4px;width:30%;background:var(--blue);box-shadow:0 0 12px var(--blue);animation:fx-load 1s ease-in-out infinite;z-index:40}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.fx-ripple,.fx-dot{display:none}}
+</style>
+<script id="fx-js">
+(()=>{
+const q=s=>document.querySelector(s),calm=matchMedia('(prefers-reduced-motion:reduce)');
+const add=(cls,tag='div')=>{const e=document.createElement(tag);e.className=cls;document.body.append(e);return e};
+const play=(el,cls,delay=0)=>{el.classList.remove('fx-up','fx-l','fx-r','fx-pop');void el.offsetWidth;el.style.animationDelay=delay+'ms';el.classList.add(cls);
+  el.addEventListener('animationend',function end(e){if(e.target!==el)return;el.classList.remove(cls);el.style.animationDelay='';el.removeEventListener('animationend',end)})};
+const sections=cls=>[...q('main').children].filter(e=>!e.hidden&&!e.matches('.modal')).forEach((e,i)=>play(e,cls,i*60));
+
+// Pháo giấy / tia sáng
+function burst(x,y,n=14,power=60){
+  if(calm.matches)return;
+  const colors=['#03a89e','#3b5bff','#a0a','#ff8c00','#f00','#f5c400','#2ecc71'];
+  for(let i=0;i<n;i++){
+    const d=add('fx-dot'),a=Math.random()*6.283,r=power*(.4+Math.random());
+    d.style.cssText=`left:${x}px;top:${y}px;background:${colors[i%colors.length]}`;
+    d.animate([{transform:'none',opacity:1},{transform:`translate(${Math.cos(a)*r}px,${Math.sin(a)*r}px) rotate(${r*4}deg)`,opacity:1,offset:.6},{transform:`translate(${Math.cos(a)*r*1.2}px,${Math.sin(a)*r+70}px) scale(0)`,opacity:0}],{duration:600+Math.random()*500,easing:'cubic-bezier(.2,.7,.4,1)'}).onfinish=()=>d.remove();
+  }
+}
+
+// Gợn sóng khi bấm
+addEventListener('pointerdown',e=>{
+  const t=e.target.closest('button,a,#list tr,#chart .col,select,input[type=checkbox]');
+  if(!t||calm.matches)return;
+  const b=t.getBoundingClientRect(),w=add('fx-ripple'),c=document.createElement('i');
+  const s=Math.hypot(b.width,b.height)*2;
+  w.style.cssText=`left:${b.left}px;top:${b.top}px;width:${b.width}px;height:${b.height}px;border-radius:${getComputedStyle(t).borderRadius}`;
+  c.style.cssText=`width:${s}px;height:${s}px;left:${e.clientX-b.left-s/2}px;top:${e.clientY-b.top-s/2}px`;
+  w.append(c);
+  c.animate([{transform:'scale(0)'},{transform:'scale(1)',opacity:0}],{duration:600,easing:'ease-out'}).onfinish=()=>w.remove();
+},true);
+
+// Bảng bài và biểu đồ: hiệu ứng mỗi khi vẽ lại
+let mode='fx-up',typing=false,chartKey='';
+document.addEventListener('click',e=>{
+  if(e.target.closest('#prev'))mode='fx-r';
+  else if(e.target.closest('#next'))mode='fx-l';
+  else if(e.target.closest('#chips,#sort'))mode='fx-pop';
+  else mode='fx-up';
+  // "Trước" trượt từ trái, "Sau" trượt từ phải
+  if(mode==='fx-r')mode='fx-l';else if(mode==='fx-l')mode='fx-r';
+  typing=false;
+  const hit=e.target.closest('#list a,#apply,#chart .col,#gear,#formula,#info');
+  if(hit)burst(e.clientX,e.clientY);
+  if(e.target.closest('#gear'))q('#gear').animate([{rotate:'0deg'},{rotate:'360deg'}],{duration:600,easing:'ease-in-out'});
+  if(e.target.closest('#rankBtn'))setTimeout(()=>burst(innerWidth/2,140,60,240),250);
+},true);
+q('#q').addEventListener('input',()=>typing=true,true);
+new MutationObserver(()=>{
+  if(typing){typing=false;return}
+  [...q('#list').rows].slice(0,30).forEach((r,i)=>play(r,mode,i*25));
+}).observe(q('#list'),{childList:true});
+new MutationObserver(()=>{
+  const c=q('#chart'),key=[...c.querySelectorAll('.col')].map(x=>x.title).join();
+  if(key===chartKey)return;chartKey=key;
+  c.classList.add('fx-grow');
+  c.querySelectorAll('i').forEach((b,i)=>b.style.animationDelay=i*20+'ms');
+  setTimeout(()=>c.classList.remove('fx-grow'),1500);
+}).observe(q('#chart'),{childList:true});
+
+// Chuyển trang team <-> hồ sơ
+addEventListener('hashchange',()=>{sections(location.hash?'fx-r':'fx-l');scrollTo({top:0,behavior:'smooth'})});
+
+// Cửa sổ nổi: mờ dần khi đóng
+const modal=q('#rank');
+new MutationObserver(()=>{
+  if(!modal.hidden||calm.matches)return;
+  const g=modal.cloneNode(true);g.hidden=false;g.classList.add('fx-ghost');g.setAttribute('aria-hidden','true');g.inert=true;
+  modal.after(g);setTimeout(()=>g.remove(),260);
+}).observe(modal,{attributes:true,attributeFilter:['hidden']});
+
+// Đổi giao diện mượt
+document.addEventListener('change',e=>{
+  if(!e.target.matches('#theme,#fill'))return;
+  const h=document.documentElement;h.classList.add('fx-theme');setTimeout(()=>h.classList.remove('fx-theme'),600);
+},true);
+
+// Thanh tải và ăn mừng khi Update xong
+const status=q('#status');let bar;
+if(status)new MutationObserver(()=>{
+  const t=status.textContent;
+  if(t.startsWith('Đang tải')){if(!bar){bar=add('');bar.id='fx-load'}return}
+  bar?.remove();bar=null;
+  if(t.startsWith('Cập nhật')){const b=status.getBoundingClientRect();burst(b.left+b.width/2,Math.max(20,b.top),40,140)}
+}).observe(status,{childList:true,characterData:true,subtree:true});
+
+// Thanh tiến độ cuộn
+const sc=add('');sc.id='fx-scroll';
+addEventListener('scroll',()=>sc.style.transform=`scaleX(${scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)})`,{passive:true});
+
+sections('fx-up');
+})();
+</script>
 </body>
 </html>
