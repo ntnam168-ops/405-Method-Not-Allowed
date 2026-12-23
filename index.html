@@ -49,6 +49,18 @@ td:nth-child(5){--i:4}
 td:nth-child(6){--i:5}
 td:first-child{border-left:4px solid var(--c)}
 .r{background:var(--c);color:#111;border-radius:10px;padding:1px 8px}
+.modal{position:fixed;inset:0;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:80px 16px 16px;overflow:auto;z-index:5}
+.panel{width:min(560px,100%)}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.head b{flex:1;font-size:18px}
+#info{width:28px;height:28px;border-radius:50%;border:2px solid var(--fg);padding:0;font-weight:700}
+.rk{display:flex;width:100%;align-items:center;gap:14px;text-align:left;margin-top:8px;padding:10px 12px}
+.rk span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:700;font-size:16px}
+.rk small{display:block;color:var(--mut);font-weight:400}
+.rk .av{width:56px;height:56px}
+#profile .av{width:120px;height:120px;border-width:4px!important}
+#profile h2{margin:0;font-size:30px}
+#profile>div{flex:1}
 </style>
 </head>
 <body>
@@ -60,6 +72,8 @@ td:first-child{border-left:4px solid var(--c)}
 <label>Số bài mỗi trang <select id="size"><option>50</option><option selected>100</option><option>200</option></select></label>
 </div>
 <form class="box row" id="team"></form>
+<div class="box row" id="profile" hidden></div>
+<div class="modal" id="rank" hidden></div>
 <div class="box row" style="display:block"><b>Problems Solved</b><div class="scroll"><div id="chart"></div></div></div>
 <div class="box row">Độ khó từ <select id="lo"></select> đến <select id="hi"></select><button id="apply">Lọc</button><button id="reset">Đặt lại</button></div>
 <div class="row"><input id="q" placeholder="Tìm bài hoặc contest"><span id="chips"></span><label><input type="checkbox" id="hide"> Ẩn bài mình đã AC</label></div>
@@ -74,7 +88,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const R=Array.from({length:28},(_,i)=>800+i*100);
 const color=r=>!r?'#fff':r<1200?'#d0d0d0':r<1400?'#82ff82':r<1600?'#84dfc1':r<1900?'#b0b1ff':r<2100?'#ff94ff':r<2300?'#ffd194':r<2400?'#ffc168':r<2600?'#ff8585':r<3000?'#ff4b4b':'#b11b1b';
 const COL=['#3f8f5b','#c0558a','#4a6fc4'];
-let team=[],probs=[],contests={},lo=800,hi=3500,need=0,page=0,asc=false,busy=false,last=0;
+let view=-1,team=[],probs=[],contests={},lo=800,hi=3500,need=0,page=0,asc=false,busy=false,last=0;
 
 async function api(method,params,tries=3){
   await new Promise(r=>setTimeout(r,Math.max(0,last+2100-Date.now())));
@@ -131,21 +145,51 @@ async function update(){
     const acs=[];
     for(const h of hs){$('status').textContent='Đang tải '+h+'…';acs.push(await sync(h))}
     if(!Object.keys(contests).length)for(const c of await api('contest.list',{gym:false}))contests[c.id]=c.name;
-    team=users.map(u=>({h:u.handle,img:u.avatar}));
+    team=users.map(u=>({h:u.handle,img:u.avatar,rating:u.rating||0}));
     probs=merge(acs);
     save('team',hs);
-    history.replaceState(null,'','?team='+hs.map(encodeURIComponent).join(','));
+    history.replaceState(null,'','?team='+hs.map(encodeURIComponent).join(',')+location.hash);
     $('status').textContent='Cập nhật lúc '+new Date().toLocaleTimeString('vi');
     $('h0').dispatchEvent(new Event('avatars',{bubbles:true}));
-    page=0;chart();render();
+    route();
   }catch(e){$('status').textContent='Không tải được: '+e.message}
   busy=false;
 }
 
 const avatar=(u,i)=>`<img class="av" style="border:2px solid ${COL[i]}" src="${esc(u.img)}" alt="${esc(u.h)}" title="${esc(u.h)}">`;
 
+const pool=()=>view<0?probs:probs.filter(p=>p.who.has(view));
+const nameColor=r=>!r?'inherit':r<1200?'#808080':r<1400?'#008000':r<1600?'#03a89e':r<1900?'#3b5bff':r<2100?'#a0a':r<2400?'#ff8c00':'#f00';
+const name=u=>`<span style="color:${nameColor(u.rating)}">${u.rating>=3000?`<span style="color:var(--fg)">${esc(u.h[0])}</span>${esc(u.h.slice(1))}`:esc(u.h)}</span>`;
+const medal=k=>`<span style="font-size:34px" role="img" aria-label="Huy chương ${['vàng','bạc','đồng'][k]}">${['🥇','🥈','🥉'][k]}</span>`;
+
+function standings(){
+  return team.map((u,i)=>{
+    const mine=probs.filter(p=>p.who.has(i));
+    const score=Math.round(mine.reduce((s,p)=>s+(p.r/800)**3*10*[1,.7,.5][p.who.size-1],0));
+    return {u,i,score,total:mine.length,max:Math.max(0,...mine.map(p=>p.r))};
+  }).sort((a,b)=>b.score-a.score);
+}
+
+function showRank(){
+  $('rank').innerHTML=`<div class="box panel"><div class="head"><b>Bảng xếp hạng</b><button type="button" id="info" aria-label="Công thức tính điểm">!</button></div>
+<div class="box" id="formula" hidden><b>Điểm mỗi bài = (rating / 800)³ × 10 × hệ số</b><br>Số người trong team đã AC bài đó: 1 người 100%, 2 người 70%, 3 người 50%.<br>Ví dụ bài 1600: 80, 56 hoặc 40 điểm.<br>Tổng điểm được làm tròn. Bài chưa có rating tính 0 điểm.</div>
+${standings().map((x,k)=>`<button type="button" class="rk" data-h="${esc(x.u.h)}">${medal(k)}${avatar(x.u,x.i)}<span class="n">${name(x.u)}<small>${x.total} bài AC</small></span><b>${x.score.toLocaleString('vi')}</b></button>`).join('')||'<p>Chưa có dữ liệu. Bấm Update trước.</p>'}</div>`;
+  $('rank').hidden=false;
+}
+
+function route(){
+  view=team.findIndex(u=>'#u-'+u.h===location.hash);
+  $('team').hidden=view>=0;$('profile').hidden=view<0;$('rank').hidden=true;
+  if(view>=0){
+    const all=standings(),k=all.findIndex(x=>x.i===view),x=all[k];
+    $('profile').innerHTML=`${avatar(x.u,view)}<div><h2>${name(x.u)}</h2>${medal(k)}<br>${x.score.toLocaleString('vi')} điểm · ${x.total} bài AC · khó nhất ${x.max||'?'}</div><button type="button" id="back">← Trang team</button>`;
+  }
+  page=0;chart();render();
+}
+
 function chart(){
-  const n=R.map(r=>probs.filter(p=>p.r===r).length),m=Math.max(1,...n);
+  const n=R.map(r=>pool().filter(p=>p.r===r).length),m=Math.max(1,...n);
   // bước chia trục: 1, 2, 5, 10, 20, 50... sao cho tối đa 14 vạch
   let step=1;
   for(let k=1;m/step>14;k*=10)for(const x of [2,5,10]){step=x*k;if(m/step<=14)break}
@@ -157,7 +201,7 @@ function chart(){
 
 function render(){
   const q=$('q').value.toLowerCase(),all=lo===800&&hi===3500;
-  const base=probs.filter(p=>(all||p.r>=lo&&p.r<=hi)&&!($('hide').checked&&p.who.has(0))&&(p.c+p.x+' '+p.n+' '+(contests[p.c]||'')).toLowerCase().includes(q));
+  const base=pool().filter(p=>(all||p.r>=lo&&p.r<=hi)&&!($('hide').checked&&p.who.has(0))&&(p.c+p.x+' '+p.n+' '+(contests[p.c]||'')).toLowerCase().includes(q));
   $('chips').innerHTML=[0,1,2,3].slice(0,team.length+1).map(k=>`<button data-n="${k}" class="${k===need?'on':''}">${k?k+'/'+team.length+' người':'Tất cả'} <b>${base.filter(p=>!k||p.who.size===k).length}</b></button> `).join('');
   const rows=base.filter(p=>!need||p.who.size===need).sort((a,b)=>(asc?a.r-b.r:b.r-a.r)||a.c-b.c||a.x.localeCompare(b.x));
   const size=+$('size').value,pages=Math.max(1,Math.ceil(rows.length/size));
@@ -171,7 +215,7 @@ function render(){
 
 const query=new URLSearchParams(location.search).get('team');
 const init=query?query.split(','):load('team',[]);
-$('team').innerHTML=[0,1,2].map(i=>`<span class="av" id="a${i}" style="background:${COL[i]}">${i+1}</span><input id="h${i}" placeholder="${i?'Handle đồng đội '+i:'Handle của bạn'}">`).join('')+'<button>Update</button>';
+$('team').innerHTML=[0,1,2].map(i=>`<span class="av" id="a${i}" style="background:${COL[i]}">${i+1}</span><input id="h${i}" placeholder="${i?'Handle đồng đội '+i:'Handle của bạn'}">`).join('')+'<button>Update</button><button type="button" id="rankBtn" style="margin-left:auto">🏆 Ranking</button>';
 init.slice(0,3).forEach((h,i)=>$('h'+i).value=h);
 $('team').addEventListener('avatars',()=>team.forEach((u,i)=>{const el=$('a'+i);el.style.background='none';el.innerHTML=avatar(u,i)}));
 $('team').onsubmit=e=>{e.preventDefault();update()};
@@ -186,6 +230,14 @@ $('q').oninput=$('hide').onchange=()=>{page=0;render()};
 $('sort').onclick=()=>{asc=!asc;$('sort').textContent='Rating '+(asc?'↑':'↓');render()};
 $('prev').onclick=()=>{page=Math.max(0,page-1);render()};
 $('next').onclick=()=>{page++;render()};
+$('rankBtn').onclick=showRank;
+$('rank').onclick=e=>{
+  if(e.target===$('rank'))$('rank').hidden=true;
+  else if(e.target.closest('#info'))$('formula').hidden=!$('formula').hidden;
+  else{const b=e.target.closest('[data-h]');if(b){$('rank').hidden=true;location.hash='u-'+b.dataset.h;scrollTo(0,0)}}
+};
+$('profile').onclick=e=>{if(e.target.closest('#back'))location.hash=''};
+onhashchange=route;
 $('gear').onclick=()=>$('settings').hidden=!$('settings').hidden;
 const dark=matchMedia('(prefers-color-scheme: dark)');
 const theme=()=>{const t=$('theme').value;document.documentElement.dataset.theme=t==='auto'?(dark.matches?'dark':'light'):t};
