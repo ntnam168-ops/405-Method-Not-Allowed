@@ -74,6 +74,9 @@ td:first-child{border-left:4px solid var(--c)}
 .dt .bar{height:6px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}
 .dt .bar i{display:block;height:100%;margin-left:auto;background:var(--c);border-radius:3px}
 .dt tfoot td{border:0;border-top:2px solid var(--fg);font-weight:700;font-size:16px}
+.cf{border:1px solid var(--line);border-radius:6px;padding:6px 10px;text-decoration:none}
+.cf:hover{border-color:var(--blue)}
+.pick{text-align:center;padding:16px 0;font-size:20px;font-weight:700;min-height:100px}
 </style>
 </head>
 <body>
@@ -88,7 +91,7 @@ td:first-child{border-left:4px solid var(--c)}
 <div class="box row" id="profile" hidden></div>
 <div class="modal" id="rank" hidden></div>
 <div class="box row" style="display:block"><b>Problems Solved</b><div class="scroll"><div id="chart"></div></div></div>
-<div class="box row">Độ khó từ <select id="lo"></select> đến <select id="hi"></select><button id="apply">Lọc</button><button id="reset">Đặt lại</button></div>
+<div class="box row">Độ khó từ <select id="lo"></select> đến <select id="hi"></select><button id="apply">Lọc</button><button id="reset">Đặt lại</button><button type="button" id="rand">🎲 Bốc bài ngẫu nhiên</button></div>
 <div class="row"><input id="q" placeholder="Tìm bài hoặc contest"><span id="chips"></span><label><input type="checkbox" id="hide"> Ẩn bài mình đã AC</label></div>
 <div class="scroll"><table><thead><tr><th>#</th><th>Bài</th><th><button id="sort">Rating ↓</button></th><th>Team AC</th><th>Contest</th><th>Mình AC</th></tr></thead><tbody id="list"></tbody></table></div>
 <div class="row" style="justify-content:center;margin-top:12px"><button id="prev">Trước</button><span id="page"></span><button id="next">Sau</button></div>
@@ -116,7 +119,7 @@ async function api(method,params,tries=3){
 async function sync(handle){
   const key='ac1:'+handle.toLowerCase();
   let c=load(key,null);
-  if(!c||Date.now()-c.full>6048e5)c={last:0,full:Date.now(),ac:{}};
+  if(!c||Date.now()-c.full>2592e5)c={last:0,full:Date.now(),ac:{}};
   const count=c.last?100:5000;
   let max=c.last,pending=Infinity;
   for(let from=1;;from+=count){
@@ -219,7 +222,7 @@ function route(){
   $('team').hidden=view>=0;$('profile').hidden=view<0;$('rank').hidden=true;
   if(view>=0){
     const all=standings(),k=all.findIndex(x=>x.i===view),x=all[k];
-    $('profile').innerHTML=`${avatar(x.u,view)}<div><h2>${name(x.u)}</h2>${medal(k)}<br>${x.score.toLocaleString('vi')} điểm · ${x.total} bài AC · khó nhất ${x.max||'?'} <button type="button" id="detailBtn">Chi tiết</button></div><button type="button" id="back">← Trang team</button>`;
+    $('profile').innerHTML=`${avatar(x.u,view)}<div><h2>${name(x.u)}</h2>${medal(k)}<br>${x.score.toLocaleString('vi')} điểm · ${x.total} bài AC · khó nhất ${x.max||'?'} <button type="button" id="detailBtn">Chi tiết</button></div><a class="cf" href="https://codeforces.com/profile/${encodeURIComponent(x.u.h)}" target="_blank" rel="noopener">Xem trên Codeforces</a><button type="button" id="back">← Trang team</button>`;
   }
   $('hide').parentElement.hidden=view===0;
   page=0;chart();render();
@@ -285,6 +288,28 @@ $('fill').value=load('fill','full');fill();
 $('fill').onchange=()=>{save('fill',$('fill').value);fill()};
 $('size').onchange=()=>{save('size',$('size').value);page=0;render()};
 dark.onchange=theme;
+// Bốc bài ngẫu nhiên trong khoảng rating đang chọn (bỏ bài mình đã AC)
+let rolling;
+function roll(){
+  const a=+$('lo').value,b=+$('hi').value,min=Math.min(a,b),max=Math.max(a,b);
+  const list=pool().filter(p=>p.r>=min&&p.r<=max&&(view===0||!p.who.has(0)));
+  clearInterval(rolling);
+  $('rank').innerHTML=`<div class="box panel" role="dialog" aria-modal="true" aria-label="Bài ngẫu nhiên"><div class="head"><b>Bài ngẫu nhiên<small>Rating ${min}–${max} · ${list.length} bài</small></b><button type="button" data-close aria-label="Đóng">✕</button></div><div class="pick" id="pick"></div><button type="button" id="again"${list.length?'':' hidden'}>🎲 Bốc lại</button></div>`;
+  $('rank').hidden=false;
+  const box=$('pick'),any=()=>list[Math.floor(Math.random()*list.length)];
+  if(!list.length){box.textContent=probs.length?'Không có bài nào trong khoảng này.':'Chưa có dữ liệu. Bấm Update trước.';return}
+  let n=0;
+  rolling=setInterval(()=>{
+    const p=any();
+    if(++n<14){box.textContent=p.c+p.x+' '+p.n;return}
+    clearInterval(rolling);
+    const url='https://codeforces.com/'+(p.c>=1e5?'gym/':'contest/')+p.c+'/problem/'+encodeURIComponent(p.x);
+    box.innerHTML=`<a href="${url}" target="_blank" rel="noopener">${p.c}${esc(p.x)} ${esc(p.n)}</a><br><span class="r" style="--c:${color(p.r)}">${p.r}</span>`;
+    box.animate([{scale:.7},{scale:1.1},{scale:1}],350);
+  },70);
+}
+$('rand').onclick=roll;
+$('rank').addEventListener('click',e=>{if(e.target.closest('#again'))roll()});
 theme();chart();render();
 if(init.length)update(!query);
 </script>
