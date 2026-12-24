@@ -143,6 +143,7 @@ async function sync(handle){
 function merge(acs){
   const map=new Map(),names={};
   acs.forEach((ac,i)=>{for(const k in ac){
+    if(ac[k][0]>=1e5)continue; // bỏ bài gym
     if(!map.has(k)){const [c,x,n,r]=ac[k];map.set(k,{k,c,x,n,r,who:new Set()})}
     map.get(k).who.add(i);
   }});
