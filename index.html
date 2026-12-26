@@ -94,7 +94,7 @@ td:first-child{border-left:4px solid var(--c)}
 <div class="box row" style="display:block"><b>Problems Solved</b><div class="scroll"><div id="chart"></div></div></div>
 <div class="box row">Độ khó từ <select id="lo"></select> đến <select id="hi"></select><button id="apply">Lọc</button><button id="reset">Đặt lại</button><button type="button" id="rand">🎲 Bốc bài ngẫu nhiên</button></div>
 <div class="row"><input id="q" placeholder="Tìm bài hoặc contest"><span id="chips"></span><label><input type="checkbox" id="hide"> Ẩn bài mình đã AC</label></div>
-<div class="scroll"><table><thead><tr><th>#</th><th>Bài</th><th><button id="sort">Rating ↓</button></th><th>Team AC</th><th>Contest</th><th>Mình AC</th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>#</th><th>Bài</th><th><button id="sort">Rating (mới AC)</button></th><th>Team AC</th><th>Contest</th><th>Mình AC</th></tr></thead><tbody id="list"></tbody></table></div>
 <div class="row" style="justify-content:center;margin-top:12px"><button id="prev">Trước</button><span id="page"></span><button id="next">Sau</button></div>
 </main>
 <script>
@@ -106,7 +106,7 @@ const R=Array.from({length:28},(_,i)=>800+i*100);
 const color=r=>!r?'#fff':r<1200?'#d0d0d0':r<1400?'#82ff82':r<1600?'#84dfc1':r<1900?'#b0b1ff':r<2100?'#ff94ff':r<2300?'#ffd194':r<2400?'#ffc168':r<2600?'#ff8585':r<3000?'#ff4b4b':'#b11b1b';
 const COL=['#3f8f5b','#c0558a','#4a6fc4','#c27c2c','#7b5bb5'];
 const SLOTS=[0,1,2,3,4];
-let view=-1,team=[],probs=[],contests={},lo=800,hi=3500,need=0,page=0,asc=false,busy=false,last=0;
+let view=-1,team=[],probs=[],contests={},lo=800,hi=3500,need=0,page=0,order=0,busy=false,last=0;
 
 async function api(method,params,tries=3){
   await new Promise(r=>setTimeout(r,Math.max(0,last+2100-Date.now())));
@@ -119,11 +119,13 @@ async function api(method,params,tries=3){
 }
 
 async function sync(handle){
-  const key='ac1:'+handle.toLowerCase();
+  const key='ac2:'+handle.toLowerCase(); // ac2: cache có thêm thời điểm AC
+  try{localStorage.removeItem('ac1:'+handle.toLowerCase())}catch{}
   let c=load(key,null);
   if(!c||Date.now()-c.full>2592e5)c={last:0,full:Date.now(),ac:{}};
   const count=c.last?100:5000;
   let max=c.last,pending=Infinity;
+  const known=new Set(Object.keys(c.ac)); // bài đã có trong cache thì giữ thời điểm AC đầu tiên
   for(let from=1;;from+=count){
     const subs=await api('user.status',{handle,from,count});
     for(const s of subs){
@@ -131,7 +133,8 @@ async function sync(handle){
       max=Math.max(max,s.id);
       if(!s.verdict||s.verdict==='TESTING')pending=Math.min(pending,s.id);
       const p=s.problem;
-      if(s.verdict==='OK'&&p.contestId)c.ac[p.contestId+p.index]=[p.contestId,p.index,p.name,p.rating||0];
+      // API trả bài mới trước, nên lần ghi cuối cùng là lần AC đầu tiên
+      if(s.verdict==='OK'&&p.contestId&&!known.has(p.contestId+p.index))c.ac[p.contestId+p.index]=[p.contestId,p.index,p.name,p.rating||0,s.creationTimeSeconds];
     }
     if(subs.length<count||subs[subs.length-1].id<=c.last)break;
   }
@@ -144,12 +147,13 @@ function merge(acs){
   const map=new Map(),names={};
   acs.forEach((ac,i)=>{for(const k in ac){
     if(ac[k][0]>=1e5)continue; // bỏ bài gym
-    if(!map.has(k)){const [c,x,n,r]=ac[k];map.set(k,{k,c,x,n,r,who:new Set()})}
+    if(!map.has(k)){const [c,x,n,r]=ac[k];map.set(k,{k,c,x,n,r,who:new Set(),at:{}})}
     map.get(k).who.add(i);
+    map.get(k).at[i]=ac[k][4];
   }});
   for(const p of [...map.values()].sort((a,b)=>a.c-b.c)){
     const id=p.n+'|'+p.r,o=names[id];
-    if(o&&p.r&&p.c-o.c===1){p.who.forEach(i=>o.who.add(i));map.delete(p.k)}else names[id]=p;
+    if(o&&p.r&&p.c-o.c===1){p.who.forEach(i=>{o.who.add(i);o.at[i]=Math.min(o.at[i]??Infinity,p.at[i])});map.delete(p.k)}else names[id]=p;
   }
   return [...map.values()];
 }
@@ -241,11 +245,14 @@ function chart(){
   $('chart').innerHTML=`<div class="axis">${ticks.map(v=>`<span style="bottom:${y(v)}">${v}</span>`).join('')}</div><div class="plot">${ticks.slice(1,-1).map(v=>`<div class="line" style="bottom:${y(v)}"></div>`).join('')}${R.map((r,i)=>`<div class="col" data-r="${r}" title="${r}: ${n[i]} bài">${n[i]?`<i style="height:${y(n[i])};background:${color(r)}"></i>`:''}<span>${r}</span></div>`).join('')}</div>`;
 }
 
+// trang cá nhân: lúc người đó AC; trang team: lần gần nhất có thêm người AC
+const when=p=>view<0?Math.max(...Object.values(p.at)):p.at[view];
+
 function render(){
   const q=$('q').value.toLowerCase(),all=lo===800&&hi===3500;
   const base=pool().filter(p=>(all||p.r>=lo&&p.r<=hi)&&!($('hide').checked&&view!==0&&p.who.has(0))&&(p.c+p.x+' '+p.n+' '+(contests[p.c]||'')).toLowerCase().includes(q));
   $('chips').innerHTML=[0,...SLOTS.map(i=>i+1)].slice(0,team.length+1).map(k=>`<button data-n="${k}" class="${k===need?'on':''}">${k?k+'/'+team.length+' người':'Tất cả'} <b>${base.filter(p=>!k||p.who.size===k).length}</b></button> `).join('');
-  const rows=base.filter(p=>!need||p.who.size===need).sort((a,b)=>(asc?a.r-b.r:b.r-a.r)||a.c-b.c||a.x.localeCompare(b.x));
+  const rows=base.filter(p=>!need||p.who.size===need).sort((a,b)=>(order===0?when(b)-when(a):order===1?b.r-a.r:a.r-b.r)||a.c-b.c||a.x.localeCompare(b.x));
   const size=+$('size').value,pages=Math.max(1,Math.ceil(rows.length/size));
   page=Math.min(page,pages-1);
   $('list').innerHTML=rows.slice(page*size,(page+1)*size).map((p,j)=>{
@@ -269,7 +276,7 @@ $('reset').onclick=()=>setRange(800,3500);
 $('chart').onclick=e=>{const d=e.target.closest('[data-r]');if(d)setRange(+d.dataset.r,+d.dataset.r)};
 $('chips').onclick=e=>{const b=e.target.closest('button');if(b){need=+b.dataset.n;page=0;render()}};
 $('q').oninput=$('hide').onchange=()=>{page=0;render()};
-$('sort').onclick=()=>{asc=!asc;$('sort').textContent='Rating '+(asc?'↑':'↓');render()};
+$('sort').onclick=()=>{order=(order+1)%3;$('sort').textContent=['Rating (mới AC)','Rating ↓','Rating ↑'][order];page=0;render()};
 $('prev').onclick=()=>{page=Math.max(0,page-1);render()};
 $('next').onclick=()=>{page++;render()};
 $('rankBtn').onclick=showRank;
